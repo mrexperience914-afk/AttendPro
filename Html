@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>AttendPro EVO | Secure</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg: #030712; --card: #111827; --accent: #6366f1; --accent-glow: rgba(99, 102, 241, 0.2);
+            --text: #f9fafb; --text-dim: #9ca3af; --green: #10b981; --red: #ef4444; --border: rgba(255,255,255,0.1);
+        }
+        [data-theme="light"] {
+            --bg: #f3f4f6; --card: #ffffff; --text: #111827; --text-dim: #6b7280; --border: rgba(0,0,0,0.1);
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+        body { 
+            margin: 0; font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); 
+            height: 100vh; overflow: hidden; display: flex; flex-direction: column; 
+        }
+
+        header { 
+            padding: calc(env(safe-area-inset-top) + 15px) 20px 15px; 
+            display: flex; justify-content: space-between; align-items: center;
+            background: var(--card); border-bottom: 1px solid var(--border); z-index: 100;
+        }
+        .status { display: flex; align-items: center; gap: 6px; font-size: 10px; font-weight: bold; text-transform: uppercase; color: var(--text-dim); }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: #374151; }
+        .dot.online { background: var(--green); box-shadow: 0 0 10px var(--green); }
+        .dot.syncing { background: var(--accent); animation: pulse 1s infinite; }
+
+        main { flex: 1; overflow-y: auto; position: relative; }
+        .view { display: none; padding: 20px; min-height: 100%; animation: fadeIn 0.3s ease-out; padding-bottom: 120px; }
+        .view.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        nav { 
+            position: fixed; bottom: 25px; left: 20px; right: 20px; height: 75px; 
+            background: rgba(17, 24, 39, 0.8); backdrop-filter: blur(15px);
+            border: 1px solid var(--border); border-radius: 24px;
+            display: flex; justify-content: space-around; align-items: center; z-index: 1000;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+        }
+        .nav-item { display: flex; flex-direction: column; align-items: center; gap: 5px; color: var(--text-dim); font-size: 10px; font-weight: bold; cursor: pointer; }
+        .nav-item.active { color: var(--accent); transform: translateY(-5px); transition: 0.3s; }
+        .nav-item i { font-size: 22px; }
+
+        .glass-card { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 15px; margin-bottom: 15px; }
+        .btn { background: var(--accent); color: white; border: none; padding: 12px 20px; border-radius: 14px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+        .btn:active { transform: scale(0.95); }
+        .btn-sec { background: transparent; border: 1px solid var(--border); color: var(--text); }
+        .btn-danger { background: var(--red); }
+
+        .table-wrap { overflow-x: auto; background: var(--card); border-radius: 20px; border: 1px solid var(--border); }
+        table { border-collapse: collapse; width: 100%; font-size: 13px; }
+        th, td { padding: 12px; text-align: center; border-bottom: 1px solid var(--border); min-width: 48px; }
+        .sticky { position: sticky; left: 0; background: var(--card); z-index: 5; border-right: 2px solid var(--border); font-weight: bold; }
+
+        #login-screen { position: fixed; inset: 0; z-index: 5000; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 30px; }
+        input { width: 100%; padding: 15px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: white; margin-bottom: 15px; font-size: 16px; }
+
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <!-- Connection Overlay -->
+    <div id="login-screen">
+        <div class="glass-card" style="width: 100%; max-width: 380px; text-align: center; padding: 40px;">
+            <h1 style="margin:0; font-size: 32px;">AttendPro <span style="color:var(--accent)">EVO</span></h1>
+            <p style="color:var(--text-dim); margin: 10px 0 30px;">Secure Classroom Cloud</p>
+            <input type="text" id="room-input" placeholder="ENTER ROOM CODE" style="text-align: center; font-weight: bold; text-transform: uppercase;">
+            <button class="btn" onclick="initApp()" style="width: 100%; justify-content: center;">CONNECT</button>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header>
+        <div>
+            <h2 id="view-title" style="margin:0; font-size: 18px;">Dashboard</h2>
+            <div class="status">
+                <div id="sync-dot" class="dot"></div>
+                <span id="sync-text">Live Sync</span>
+            </div>
+        </div>
+        <div style="display: flex; gap: 10px;">
+            <button class="btn-sec" onclick="toggleTheme()" style="padding: 10px; border-radius: 50%;"><i class="fas fa-sun"></i></button>
+            <button class="btn" onclick="addStudent()">+</button>
+        </div>
+    </header>
+
+    <main id="app-content">
+        <!-- Dashboard -->
+        <div id="view-dash" class="view active">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div class="glass-card">
+                    <span style="font-size: 10px; color: var(--text-dim);">AVG ATTENDANCE</span>
+                    <h2 id="dash-att" style="margin: 10px 0 0; color: var(--green);">0%</h2>
+                </div>
+                <div class="glass-card">
+                    <span style="font-size: 10px; color: var(--text-dim);">UNPAID FEES</span>
+                    <h2 id="dash-fees" style="margin: 10px 0 0; color: var(--red);">$0</h2>
+                </div>
+            </div>
+            <div class="glass-card" style="margin-top:20px; background: var(--accent-glow); border-color: var(--accent);" onclick="switchView('sheet')">
+                <i class="fas fa-calendar-check"></i> &nbsp; Mark Attendance for Today
+            </div>
+        </div>
+
+        <!-- Sheet -->
+        <div id="view-sheet" class="view">
+            <div class="table-wrap">
+                <table>
+                    <thead id="sheet-head"></thead>
+                    <tbody id="sheet-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Fees / Admin (Password Protected) -->
+        <div id="view-admin" class="view">
+            <div id="admin-lock">
+                <div class="glass-card" style="text-align: center; padding: 50px 20px;">
+                    <i class="fas fa-shield-alt" style="font-size: 50px; color: var(--accent); margin-bottom: 20px;"></i>
+                    <h3>Admin Mode</h3>
+                    <p style="color: var(--text-dim); font-size: 14px; margin-bottom: 25px;">Please enter your Admin PIN to manage financials.</p>
+                    <input type="password" id="admin-pin-input" placeholder="••••" style="text-align: center; font-size: 24px; letter-spacing: 10px; max-width: 200px;">
+                    <br>
+                    <button class="btn" onclick="verifyAdmin()" style="width: 200px; justify-content: center;">Unlock</button>
+                </div>
+            </div>
+
+            <div id="admin-content" style="display: none;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <h3 style="margin:0;">Financial Overview</h3>
+                    <button class="btn-sec" onclick="changeAdminPin()" style="font-size: 12px;"><i class="fas fa-key"></i> Change PIN</button>
+                </div>
+                <div id="fee-list"></div>
+                <button class="btn-sec" onclick="lockAdmin()" style="width: 100%; margin-top: 20px; color: var(--red);">Lock Admin Panel</button>
+            </div>
+        </div>
+
+        <!-- Tools -->
+        <div id="view-tools" class="view" style="text-align: center;">
+            <div class="glass-card" style="padding: 40px;">
+                <h1 id="timer-val" style="font-size: 70px; margin: 0; font-family: monospace;">00:00</h1>
+                <div style="display:flex; gap: 15px; justify-content: center; margin-top: 30px;">
+                    <button class="btn" onclick="toggleTimer()" id="timer-btn">Start</button>
+                    <button class="btn-sec" onclick="resetTimer()">Reset</button>
+                </div>
+            </div>
+            <button class="btn-sec" style="width: 100%;" onclick="localStorage.removeItem('atp_evo_v2'); location.reload();">Switch Room</button>
+        </div>
+    </main>
+
+    <nav>
+        <div class="nav-item active" onclick="switchView('dash')"><i class="fas fa-th-large"></i><span>Home</span></div>
+        <div class="nav-item" onclick="switchView('sheet')"><i class="fas fa-clipboard-list"></i><span>Sheet</span></div>
+        <div class="nav-item" onclick="switchView('admin')"><i class="fas fa-wallet"></i><span>Fees</span></div>
+        <div class="nav-item" onclick="switchView('tools')"><i class="fas fa-cog"></i><span>Settings</span></div>
+    </nav>
+
+    <script>
+        const DB_URL = "https://attendpro-5dafb-default-rtdb.firebaseio.com/rooms";
+        let roomCode = localStorage.getItem('atp_evo_v2') || "";
+        let adminUnlocked = false;
+
+        let state = {
+            config: { pin: "1234" },
+            students: [],
+            att: {}, 
+            _ts: 0
+        };
+
+        // --- Core Functions ---
+        async function sync() {
+            if (!roomCode) return;
+            try {
+                const res = await fetch(`${DB_URL}/${roomCode}/data.json`);
+                const remote = await res.json();
+                if (remote && remote._ts > state._ts) {
+                    state = remote;
+                    renderAll();
+                }
+                updateStatus('online');
+            } catch (e) { updateStatus('error'); }
+        }
+
+        async function save() {
+            if (!roomCode) return;
+            state._ts = Date.now();
+            updateStatus('syncing');
+            try {
+                await fetch(`${DB_URL}/${roomCode}/data.json`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(state)
+                });
+                updateStatus('online');
+            } catch (e) { updateStatus('error'); }
+        }
+
+        function verifyAdmin() {
+            const input = document.getElementById('admin-pin-input').value;
+            if (input === state.config.pin) {
+                adminUnlocked = true;
+                document.getElementById('admin-lock').style.display = 'none';
+                document.getElementById('admin-content').style.display = 'block';
+                renderFees();
+            } else {
+                alert("Incorrect PIN");
+                document.getElementById('admin-pin-input').value = "";
+            }
+        }
+
+        function changeAdminPin() {
+            const old = prompt("Enter Current PIN:");
+            if (old !== state.config.pin) return alert("Wrong current PIN");
+            const newPin = prompt("Enter New 4-Digit PIN:");
+            if (newPin && newPin.length === 4) {
+                state.config.pin = newPin;
+                save();
+                alert("PIN Changed Successfully!");
+            } else {
+                alert("Invalid PIN. Must be 4 digits.");
+            }
+        }
+
+        function lockAdmin() {
+            adminUnlocked = false;
+            document.getElementById('admin-lock').style.display = 'block';
+            document.getElementById('admin-content').style.display = 'none';
+            document.getElementById('admin-pin-input').value = "";
+        }
+
+        // --- Standard App Logic ---
+        function switchView(viewId) {
+            document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById('view-' + viewId).classList.add('active');
+            
+            // Highlight nav
+            const map = { 'dash':0, 'sheet':1, 'admin':2, 'tools':3 };
+            document.querySelectorAll('.nav-item')[map[viewId]].classList.add('active');
+            document.getElementById('view-title').innerText = viewId.toUpperCase();
+            
+            if (viewId === 'admin' && adminUnlocked) {
+                document.getElementById('admin-lock').style.display = 'none';
+                document.getElementById('admin-content').style.display = 'block';
+            }
+            renderAll();
+        }
+
+        function renderAll() {
+            renderDash();
+            renderSheet();
+            if (adminUnlocked) renderFees();
+        }
+
+        function renderDash() {
+            const students = state.students || [];
+            let p = 0, total = 0;
+            Object.values(state.att).forEach(s => Object.values(s).forEach(v => { total++; if(v==='P') p++; }));
+            document.getElementById('dash-att').innerText = total ? Math.round((p/total)*100) + "%" : "0%";
+            
+            const unpaid = students.reduce((acc, s) => acc + (s.fee - (s.paid || 0)), 0);
+            document.getElementById('dash-fees').innerText = "$" + unpaid;
+        }
+
+        function renderSheet() {
+            const days = 31;
+            let h = `<tr><th class="sticky">Student</th>`;
+            for (let d = 1; d <= days; d++) h += `<th>${d}</th>`;
+            h += `</tr>`;
+            document.getElementById('sheet-head').innerHTML = h;
+
+            let b = "";
+            (state.students || []).forEach(s => {
+                let row = `<tr><td class="sticky" onclick="editStudent('${s.id}')">${s.name}</td>`;
+                for (let d = 1; d <= days; d++) {
+                    const val = (state.att[s.id] || {})[d] || "·";
+                    row += `<td onclick="mark('${s.id}', ${d})" style="color:${val==='P'?'var(--green)':val==='A'?'var(--red)':'inherit'}">${val}</td>`;
+                }
+                row += `</tr>`;
+                b += row;
+            });
+            document.getElementById('sheet-body').innerHTML = b;
+        }
+
+        function mark(sid, d) {
+            if (!state.att[sid]) state.att[sid] = {};
+            const cur = state.att[sid][d] || "";
+            const next = cur === "" ? "P" : cur === "P" ? "A" : cur === "A" ? "L" : "";
+            state.att[sid][d] = next;
+            renderSheet();
+            save();
+        }
+
+        function renderFees() {
+            const list = document.getElementById('fee-list');
+            list.innerHTML = (state.students || []).map(s => `
+                <div class="glass-card" style="display:flex; justify-content:space-between; align-items:center;">
+                    <div><b>${s.name}</b><br><small>$${s.paid || 0} paid of $${s.fee}</small></div>
+                    <button class="btn-sec" onclick="updateFee('${s.id}')">Update</button>
+                </div>
+            `).join('');
+        }
+
+        function updateFee(sid) {
+            const s = state.students.find(x => x.id === sid);
+            const amt = prompt(`Total amount paid by ${s.name}:`, s.paid || 0);
+            if (amt !== null) { s.paid = parseInt(amt); save(); renderFees(); }
+        }
+
+        function addStudent() {
+            const n = prompt("Full Name:");
+            const f = prompt("Monthly Fee Amount:", "100");
+            if (n) {
+                if (!state.students) state.students = [];
+                state.students.push({ id: 'st' + Date.now(), name: n, fee: parseInt(f) || 100, paid: 0 });
+                save(); renderAll();
+            }
+        }
+
+        function editStudent(sid) {
+            const s = state.students.find(x => x.id === sid);
+            if(confirm(`Remove ${s.name} from records?`)) {
+                state.students = state.students.filter(x => x.id !== sid);
+                save(); renderAll();
+            }
+        }
+
+        function initApp() {
+            const val = document.getElementById('room-input').value.trim().toUpperCase();
+            if (val.length < 3) return alert("Invalid Room Code");
+            roomCode = val;
+            localStorage.setItem('atp_evo_v2', roomCode);
+            location.reload();
+        }
+
+        function updateStatus(s) {
+            const dot = document.getElementById('sync-dot');
+            dot.className = 'dot ' + s;
+            document.getElementById('sync-text').innerText = s === 'syncing' ? 'Saving...' : 'Live';
+        }
+
+        window.onload = () => {
+            if (roomCode) {
+                document.getElementById('login-screen').style.display = 'none';
+                sync(); setInterval(sync, 4000);
+            }
+        };
+
+        // Timer Logic
+        let tInt, tSec = 0;
+        function toggleTimer() {
+            const btn = document.getElementById('timer-btn');
+            if (tInt) { clearInterval(tInt); tInt = null; btn.innerText = "Start"; }
+            else { 
+                tInt = setInterval(() => { 
+                    tSec++; 
+                    const m = Math.floor(tSec/60), s = tSec%60;
+                    document.getElementById('timer-val').innerText = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+                }, 1000); 
+                btn.innerText = "Stop";
+            }
+        }
+        function resetTimer() { clearInterval(tInt); tInt = null; tSec = 0; document.getElementById('timer-val').innerText = "00:00"; document.getElementById('timer-btn').innerText = "Start"; }
+
+        function toggleTheme() {
+            const b = document.body;
+            const isDark = b.getAttribute('data-theme') !== 'light';
+            b.setAttribute('data-theme', isDark ? 'light' : 'dark');
+            event.currentTarget.innerHTML = isDark ? '<i class="fas fa-moon"></i>' : '<i class="fas fa-sun"></i>';
+        }
+    </script>
+</body>
+</html>
